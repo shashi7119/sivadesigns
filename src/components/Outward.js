@@ -39,6 +39,9 @@ const inwardStatus = (r) => {
 };
 const INWARD_STATUS = { done: "Inward done", partial: "Partly received", pending: "At supplier" };
 
+// job types that come back to the batch list on inward (no delivery entry)
+const BACK_TO_BATCH_TYPES = ["Crinkle"];
+
 // pining options - same as batch finishing complete
 const PINING_OPTIONS = ["95", "96", "97", "98", "99", "100", "101", "102", "103", "104", "105"];
 
@@ -490,7 +493,7 @@ function Outward() {
       const { deliveryid, complete, type } = response.data;
       let msg = deliveryid ? `Inward saved. Delivery DC ${deliveryid} created` : "Inward saved";
       if (!complete) msg += ". Batch stays at the supplier until the full inward";
-      else if (type === "RFD") msg += ". Batch is back in the batch list";
+      else if (BACK_TO_BATCH_TYPES.includes(type)) msg += ". Batch is back in the batch list";
       alert(msg);
     } catch (error) {
       console.log(error);
@@ -905,12 +908,12 @@ function Outward() {
                 </div>
               </Form>
               <p className="mb-0 text-gray-600">
-                {inwardForm.type === "RFD"
-                  ? "RFD: no delivery is created. "
+                {BACK_TO_BATCH_TYPES.includes(inwardForm.type)
+                  ? `${inwardForm.type}: no delivery is created. `
                   : `A delivery entry is created${inwardForm.partial ? " with partial = Y" : ""}. `}
                 {inwardForm.partial
                   ? "The batch stays at the supplier until the full inward."
-                  : inwardForm.type === "RFD"
+                  : BACK_TO_BATCH_TYPES.includes(inwardForm.type)
                     ? "The batch goes back to the batch list."
                     : "The batch is marked as delivered."}
               </p>
