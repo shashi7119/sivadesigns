@@ -267,10 +267,11 @@ const ACTION_PERMISSION_OVERRIDES = {
   sfinishing: {
     view: PERMISSIONS.SFINISHING_VIEW,
   },
-  // Outward: Create = Create Supplier DC + Inward, View = list + Print Supplier DC
+  // Outward: Create = Create Supplier DC + Inward, View = list + Print Supplier DC, Edit = edit row
   outward: {
     view: PERMISSIONS.OUTWARD_VIEW,
     create: PERMISSIONS.OUTWARD_CREATE,
+    edit: PERMISSIONS.OUTWARD_EDIT,
   },
   // user create (backend) saves create/edit as "<screen>.<action>.view" - edit must save the same
   "process-route": {

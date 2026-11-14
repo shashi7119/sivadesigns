@@ -42,6 +42,9 @@ const INWARD_STATUS = { done: "Inward done", partial: "Partly received", pending
 // job types that come back to the batch list on inward (no delivery entry)
 const BACK_TO_BATCH_TYPES = ["Crinkle"];
 
+// job types - same as the Outward popup on the batch list
+const JOB_TYPES = ["Dyeing", "Washing", "RFD", "Crinkle"];
+
 // pining options - same as batch finishing complete
 const PINING_OPTIONS = ["95", "96", "97", "98", "99", "100", "101", "102", "103", "104", "105"];
 
@@ -196,11 +199,16 @@ function Outward() {
   // Inward from supplier - one batch row at a time (dyeing weight / meter belong to that row)
   const [showInward, setShowInward] = useState(false);
   const [inwardForm, setInwardForm] = useState(null);
+  // Edit - supplier / type of one outward row (and its supplier DC), in every status
+  const [showEdit, setShowEdit] = useState(false);
+  const [editForm, setEditForm] = useState(null);
+  const [suppliers, setSuppliers] = useState([]);
   const { user, isAuthenticated, canAccess } = useAuth();
 
   const canCreateDC = canAccess(PERMISSIONS.SUPPLIER_DC_CREATE, ["admin", "PA", "PM"]);
   const canPrintDC = canAccess(PERMISSIONS.SUPPLIER_DC_PRINT, ["admin", "PA", "PM"]);
   const canInward = canAccess(PERMISSIONS.OUTWARD_INWARD, ["admin", "PA", "PM"]);
+  const canEdit = canAccess(PERMISSIONS.OUTWARD_EDIT, ["admin", "PA", "PM"]);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -400,6 +408,80 @@ function Outward() {
     } catch (error) {
       console.log(error);
       alert(error?.response?.data?.message || "Supplier DC could not be created");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const editHandle = async (event) => {
+    event.preventDefault();
+    const sel = selectedRows();
+    if (sel.length === 0) {
+      alert("Select the batch to edit");
+      return;
+    }
+    if (sel.length > 1) {
+      alert("Select only one batch to edit");
+      return;
+    }
+    const r = sel[0];
+    try {
+      const [supplierRes, dcRes] = await Promise.all([
+        axios.get(`${API_URL}/getSuppliers`),
+        r.dcid ? axios.post(`${API_URL}/getSupplierDC`, { dcid: r.dcid }) : Promise.resolve(null),
+      ]);
+      setSuppliers(Array.isArray(supplierRes.data) ? supplierRes.data : []);
+      const dc = dcRes ? dcRes.data : null;
+      // other batch rows on the same supplier DC change with this one
+      const dcBatches = dc
+        ? [...new Set((dc.items || []).map((it) => it.batchid).filter(Boolean))]
+        : [];
+      setEditForm({
+        pide: r.pide,
+        batchid: r.batchid,
+        status: INWARD_STATUS[inwardStatus(r)],
+        dcid: r.dcid,
+        dcBatches,
+        // type is locked once any inward is saved
+        typeLocked: num(r.inward_count) > 0,
+        supplier_id: String(r.supplier_id || ""),
+        type: r.type || "",
+        vehicleno: dc ? dc.vehicleno || "" : "",
+        remarks: dc ? dc.remarks || "" : "",
+      });
+      setShowEdit(true);
+    } catch (error) {
+      console.log(error);
+      alert(error?.response?.data?.message || "Could not load the outward details");
+    }
+  };
+
+  const saveEdit = async () => {
+    if (saving || !editForm) return;
+    if (!editForm.supplier_id) {
+      alert("Select the supplier");
+      return;
+    }
+    if (!editForm.type) {
+      alert("Select the type of job");
+      return;
+    }
+    try {
+      setSaving(true);
+      await axios.post(`${API_URL}/updateOutward`, {
+        pide: editForm.pide,
+        supplier_id: editForm.supplier_id,
+        type: editForm.type,
+        vehicleno: editForm.vehicleno,
+        remarks: editForm.remarks,
+        user: user.user,
+      });
+      setShowEdit(false);
+      setReload((x) => !x);
+      alert("Outward updated");
+    } catch (error) {
+      console.log(error);
+      alert(error?.response?.data?.message || "Outward could not be updated");
     } finally {
       setSaving(false);
     }
@@ -630,6 +712,11 @@ function Outward() {
                 {canInward && (
                   <Dropdown.Item href="#" onClick={inwardHandle}>
                     Inward
+                  </Dropdown.Item>
+                )}
+                {canEdit && (
+                  <Dropdown.Item href="#" onClick={editHandle}>
+                    Edit
                   </Dropdown.Item>
                 )}
               </Dropdown.Menu>
@@ -924,6 +1011,93 @@ function Outward() {
               Close
             </Button>
             <Button variant="primary" onClick={saveInward} disabled={saving}>
+              {saving ? "Saving..." : "Save"}
+            </Button>
+          </Modal.Footer>
+        </Modal>
+
+        <Modal show={showEdit} onHide={() => setShowEdit(false)}>
+          <Modal.Header closeButton className="bg-gray-50 border-b border-gray-200">
+            <Modal.Title className="text-xl font-semibold text-gray-800">
+              Edit Outward
+            </Modal.Title>
+          </Modal.Header>
+          {editForm && (
+            <Modal.Body className="p-4">
+              <p className="mb-1">
+                Batch No: <b>{editForm.batchid}</b>
+              </p>
+              <p className="mb-3">
+                Status: <b>{editForm.status}</b> / Supplier DC:{" "}
+                <b>{dcLabel(editForm.dcid) || "Pending"}</b>
+              </p>
+              <Form.Group className="mb-3">
+                <Form.Label>Supplier</Form.Label>
+                <Form.Select
+                  value={editForm.supplier_id}
+                  onChange={(e) => setEditForm((f) => ({ ...f, supplier_id: e.target.value }))}
+                >
+                  <option value="">Select</option>
+                  {suppliers.map((s) => (
+                    <option key={s.ide} value={String(s.ide)}>
+                      {s.name}
+                    </option>
+                  ))}
+                </Form.Select>
+              </Form.Group>
+              <Form.Group className="mb-3">
+                <Form.Label>Type of Job</Form.Label>
+                <Form.Select
+                  value={editForm.type}
+                  disabled={editForm.typeLocked}
+                  onChange={(e) => setEditForm((f) => ({ ...f, type: e.target.value }))}
+                >
+                  <option value="">Select</option>
+                  {JOB_TYPES.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </Form.Select>
+                {editForm.typeLocked && (
+                  <Form.Text className="text-muted">
+                    Type cannot be changed after an inward is saved.
+                  </Form.Text>
+                )}
+              </Form.Group>
+              {editForm.dcid && (
+                <>
+                  <Form.Group className="mb-3">
+                    <Form.Label>Vehicle No</Form.Label>
+                    <Form.Control
+                      value={editForm.vehicleno}
+                      onChange={(e) => setEditForm((f) => ({ ...f, vehicleno: e.target.value }))}
+                    />
+                  </Form.Group>
+                  <Form.Group className="mb-3">
+                    <Form.Label>Remarks</Form.Label>
+                    <Form.Control
+                      as="textarea"
+                      rows={2}
+                      value={editForm.remarks}
+                      onChange={(e) => setEditForm((f) => ({ ...f, remarks: e.target.value }))}
+                    />
+                  </Form.Group>
+                  {editForm.dcBatches.length > 1 && (
+                    <p className="mb-0 text-warning">
+                      Supplier / type change applies to all batches on {dcLabel(editForm.dcid)}:{" "}
+                      {editForm.dcBatches.join(", ")}
+                    </p>
+                  )}
+                </>
+              )}
+            </Modal.Body>
+          )}
+          <Modal.Footer className="bg-gray-50 border-t border-gray-200">
+            <Button variant="secondary" onClick={() => setShowEdit(false)}>
+              Close
+            </Button>
+            <Button variant="primary" onClick={saveEdit} disabled={saving}>
               {saving ? "Saving..." : "Save"}
             </Button>
           </Modal.Footer>

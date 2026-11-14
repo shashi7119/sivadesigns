@@ -118,6 +118,8 @@ export const PERMISSIONS = {
   OUTWARD_VIEW: "outward.view",
   OUTWARD_CREATE: "outward.create.view",
   OUTWARD_INWARD: "outward.create.view",
+  // Edit -> supplier / type of an outward row and its supplier DC vehicle no / remarks
+  OUTWARD_EDIT: "outward.edit.view",
   SUPPLIER_DC_CREATE: "outward.create.view",
   SUPPLIER_DC_PRINT: "outward.view",
 

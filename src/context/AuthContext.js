@@ -23,7 +23,14 @@ const getUniqueStrings = (values = []) => {
 
 const PERMISSION_ALIASES = {
   // Outward: older records saved "outward.create", "outward.complete" (inward) or the "supplier-dc" screen
-  "outward.view": ["outward.view", "outward.create", "outward.create.view"],
+  "outward.view": [
+    "outward.view",
+    "outward.create",
+    "outward.create.view",
+    "outward.edit",
+    "outward.edit.view",
+  ],
+  "outward.edit.view": ["outward.edit.view", "outward.edit"],
   "outward.create.view": [
     "outward.create.view",
     "outward.create",
