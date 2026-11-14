@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect, useCallback } from 'react';
+import React, { useMemo, useState, useEffect, useCallback, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Container, Row, Col, Table, Form, Button, Spinner, Modal } from 'react-bootstrap';
 import axios from 'axios';
@@ -63,6 +63,8 @@ function Invoice() {
   const [isCancelling, setIsCancelling] = useState(false);
   const [hasSavedInvoice, setHasSavedInvoice] = useState(Boolean(stateInvoiceNo));
   const [showPrintPrompt, setShowPrintPrompt] = useState(false);
+  // Unit column header checkbox: when ticked, Unit can be edited on every line item
+  const [unitEditable, setUnitEditable] = useState(false);
   const [existingChecked, setExistingChecked] = useState(false);
   const [taxStatus, setTaxStatus] = useState(() => getTaxStatusFromStateCode(null));
   const [taxStatusLoading, setTaxStatusLoading] = useState(false);
@@ -163,6 +165,8 @@ function Invoice() {
   const [shipToDetails, setShipToDetails] = useState(
     shipToChoices[initialSelectedShipToIndex] || initialShipToFromState
   );
+  // Edit invoice: ship-to loaded from the saved invoice's DC; the customer lookup must not replace it
+  const editShipToLoadedRef = useRef(false);
 
   const [invoiceDetails, setInvoiceDetails] = useState({
     invoiceNo: stateInvoiceNo || '',
@@ -228,6 +232,13 @@ function Invoice() {
               customerid: fetchedCustomerId || stateCustomerId || prev.customerid,
               createdAt: invoiceData.created_at || invoiceData.createdAt || prev.createdAt
             }));
+            const editShipTo = normalizeShipToAddress(invoiceData.shipTo || {});
+            if (!hasShipToFromRouteState && hasShipToValues(editShipTo)) {
+              editShipToLoadedRef.current = true;
+              setShipToChoices([editShipTo]);
+              setSelectedShipToIndex(0);
+              setShipToDetails(editShipTo);
+            }
             setLineItems(
               (Array.isArray(invoiceData.items) ? invoiceData.items : []).map((item) => ({
                 ...item,
@@ -332,7 +343,7 @@ function Invoice() {
               details.shipToAddresses
             );
 
-            if (parsedShipTo.length > 0 && !hasShipToFromRouteState) {
+            if (parsedShipTo.length > 0 && !hasShipToFromRouteState && !editShipToLoadedRef.current) {
               const defaultIndex = parsedShipTo.findIndex((address) => address.is_default);
               const effectiveIndex = defaultIndex >= 0 ? defaultIndex : 0;
               const defaultShipTo = parsedShipTo[effectiveIndex];
@@ -836,6 +847,33 @@ function Invoice() {
       console.warn('Failed to fetch QR code data', err);
     }
 
+    // Fabric type (ORGANIC / OCS / GRS ...) comes from the grey entry of each line's delivery DCs
+    const getItemDcIds = (item) => {
+      const fromSources = (Array.isArray(item.sources) ? item.sources : [])
+        .map((source) => (source?.dcNo || '').toString().trim());
+      const ids = fromSources.length
+        ? fromSources
+        : (item.dcNo || '').toString().split(',').map((value) => value.trim());
+      return ids.filter(Boolean);
+    };
+    let fabricTypesByDc = {};
+    try {
+      const allDcIds = Array.from(new Set(lineItems.flatMap(getItemDcIds)));
+      if (allDcIds.length) {
+        const resp = await axios.post(`${API_URL}/getFabricTypesByDC`, { dcnos: allDcIds });
+        fabricTypesByDc = (resp && resp.data && typeof resp.data === 'object') ? resp.data : {};
+      }
+    } catch (err) {
+      console.warn('Failed to fetch fabric types', err);
+    }
+    // Only ORGANIC is printed; other fabric types (NON ORGANIC, OCS, GRS ...) are not shown
+    const getItemFabricType = (item) =>
+      getItemDcIds(item).some(
+        (id) => (fabricTypesByDc[id] || '').toString().trim().toUpperCase() === 'ORGANIC'
+      )
+        ? 'ORGANIC'
+        : '';
+
     const financialYear = invoiceDetails.financialYear || getFinancialYear(invoiceDetails.invoiceDate);
     const formattedInvoiceDate = formatDateForPrint(invoiceDetails.invoiceDate);
     const rowsHtml = lineItems
@@ -843,11 +881,12 @@ function Invoice() {
         const qty = Number(item.quantity || 0);
         const rate = Number(item.rate || 0);
         const amount = Number(item.amount || 0);
+        const fabricType = getItemFabricType(item);
         return `
         <tr>
           <td style="padding:8px;border:1px solid #000;text-align:center;font-size:12px;">${index + 1}</td>
           <td style="padding:8px;border:1px solid #000;font-size:12px;">${item.dcNo || '-'}</td>
-          <td style="padding:8px;border:1px solid #000;font-size:12px;">${item.description || ''}</td>
+          <td style="padding:8px;border:1px solid #000;font-size:12px;">${item.description || ''}${fabricType ? `<div style="font-size:11px;margin-top:2px;"><strong>Fabric Type:</strong> ${fabricType}</div>` : ''}</td>
           <td style="padding:8px;border:1px solid #000;font-size:12px;text-align:center;">${item.color || '-'}</td>
           <td style="padding:8px;border:1px solid #000;text-align:center;font-size:12px;">${qty.toFixed(2)}</td>
           <td style="padding:8px;border:1px solid #000;text-align:center;font-size:12px;">${item.unit || 'KG'}</td>
@@ -1504,7 +1543,7 @@ function Invoice() {
                     <p>{shipToDetails.ship_name || ''} , {shipToDetails.ship_address1 || ''} </p>                  
                     <p>{shipToDetails.ship_address2 || ''} , {shipToDetails.ship_city || ''}</p>
                     <p>{shipToDetails.ship_state || ''} - {shipToDetails.ship_pincode || ''}</p>
-                       <p>{shipToDetails.contact_number || ''}</p>
+                       <p>{shipToDetails.ship_contact_number || shipToDetails.contact_number || ''}</p>
                   </Col>
                  
                 </Row>
@@ -1518,7 +1557,17 @@ function Invoice() {
                     <th>Description</th>
                     <th>Color</th>
                     <th>Qty</th>
-                    <th>Unit</th>
+                    <th style={{ whiteSpace: 'nowrap' }}>
+                      Unit
+                      <Form.Check
+                        type="checkbox"
+                        id="invoice-unit-edit"
+                        label="Edit"
+                        className="small fw-normal mb-0"
+                        checked={unitEditable}
+                        onChange={(e) => setUnitEditable(e.target.checked)}
+                      />
+                    </th>
                     <th>Rate</th>
                     <th>{taxStatus.taxColumns.length > 1 ? 'CGST/SGST %' : 'IGST %'}</th>
                     {taxStatus.type === 'cgst_sgst' ? (
@@ -1596,7 +1645,7 @@ function Invoice() {
                           )}
                         </td>
                         <td>
-                          {item.isManual ? (
+                          {item.isManual || unitEditable ? (
                             <Form.Control
                               size="sm"
                               value={item.unit || ''}
