@@ -40,10 +40,10 @@ const inwardStatus = (r) => {
 const INWARD_STATUS = { done: "Inward done", partial: "Partly received", pending: "At supplier" };
 
 // job types that come back to the batch list on inward (no delivery entry)
-const BACK_TO_BATCH_TYPES = ["Crinkle"];
+const BACK_TO_BATCH_TYPES = ["Crinkle", "Singeing"];
 
 // job types - same as the Outward popup on the batch list
-const JOB_TYPES = ["Dyeing", "Washing", "RFD", "Crinkle"];
+const JOB_TYPES = ["Dyeing", "Washing", "RFD", "Crinkle", "Singeing"];
 
 // pining options - same as batch finishing complete
 const PINING_OPTIONS = ["95", "96", "97", "98", "99", "100", "101", "102", "103", "104", "105"];

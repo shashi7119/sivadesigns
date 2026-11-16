@@ -66,7 +66,7 @@ function Batch() {
   const canCompleteBatch = canAccess(PERMISSIONS.FINISHING_CREATE);
   const canOutward = canAccess(PERMISSIONS.OUTWARD_CREATE, ["admin", "PA", "PM"]);
 
-  // Outward popup: send the selected batches to a supplier for Dyeing / Washing / RFD / Crinkle
+  // Outward popup: send the selected batches to a supplier for Dyeing / Washing / RFD / Crinkle / Singeing
   const emptyOutward = { pides: [], batchNos: [], supplier_id: "", type: "" };
   const [outward, setOutward] = useState(emptyOutward);
   const [showOutward, setShowOutward] = useState(false);
@@ -1048,6 +1048,7 @@ function Batch() {
                 <option value="Washing">Washing</option>
                 <option value="RFD">RFD</option>
                 <option value="Crinkle">Crinkle</option>
+                <option value="Singeing">Singeing</option>
               </Form.Select>
             </Form.Group>
           </Modal.Body>
