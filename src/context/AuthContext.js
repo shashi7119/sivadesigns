@@ -93,7 +93,8 @@ const PERMISSION_ALIASES = {
     "delivery.view",
   ],
   "delivery.export": ["delivery.export"],
-  "delivery.delete": ["delivery.delete", "delivery.view"],
+  // only the Delete tick - View alone must not show Delete
+  "delivery.delete": ["delivery.delete", "delivery.delete.view"],
   "invoice.create.view": ["invoice.create.view", "invoice.create", "delivery.view"],
   "invoice.create": ["invoice.create", "invoice.create.view"],
   "invoice.list.view": ["invoice.list.view", "invoice.view"],

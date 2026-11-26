@@ -1525,7 +1525,8 @@ const handleDeleteConfirm = async () => {
               <Dropdown.Menu className="mt-2">
                 <Dropdown.Item href="#" onClick={PrintHandle}>DC Print</Dropdown.Item>
                 <Dropdown.Item href="#" onClick={PrintIndvHandle}>Print</Dropdown.Item>    
-                {user && (user.role === "admin") && 
+                {/* Delete follows the Delete tick on the Delivery screen in User Access */}
+                {user && canAccess(PERMISSIONS.DELIVERY_DELETE, ["admin"]) && 
                   <Dropdown.Item href="#" onClick={deleteHandle}>Delete</Dropdown.Item>}
                 {user && canAccess(PERMISSIONS.DELIVERY_EXPORT, ["admin", "SP1", "delivery", "PA"]) && 
                   <Dropdown.Item href="#" onClick={ExportHandle}>Export</Dropdown.Item>}
